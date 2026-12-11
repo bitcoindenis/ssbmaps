@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SBB2 Map Editor</title>
+<style>
+  :root {
+    --bg-0: #18181a;
+    --bg-1: #202024;
+    --bg-2: #28282d;
+    --bg-3: #323238;
+    --border: #3a3a42;
+    --text: #dcdce0;
+    --text-dim: #8c8c96;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --warn: #d97706;
+    --danger: #dc2626;
+    --ok: #16a34a;
+    --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg-0); color: var(--text);
+    font-family: var(--font-ui); font-size: 12px;
+    user-select: none; -webkit-user-select: none;
+  }
+
+  /* Layout */
+  #app {
+    display: flex; flex-direction: column;
+    width: 100vw; height: 100vh;
+  }
+
+  /* Top Toolbar */
+  #topbar {
+    display: flex; align-items: center; gap: 6px;
+    padding: 4px 8px; min-height: 36px;
+    background: var(--bg-1); border-bottom: 1px solid var(--border);
+    flex-wrap: wrap; z-index: 20;
+  }
+  .tb-group {
+    display: flex; align-items: center; gap: 3px;
+    padding-right: 6px; border-right: 1px solid var(--border);
+  }
+  .tb-group:last-child { border-right: none; padding-right: 0; }
+  .tb-brand {
+    font-family: var(--font-mono); font-weight: 700; font-size: 12px;
+    color: #fff; letter-spacing: 0.4px; padding: 0 4px;
+  }
+  .tb-brand span { color: var(--accent); }
+
+  button, select, input[type="text"], input[type="number"] {
+    background: var(--bg-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 2px;
+    font-family: inherit; font-size: 11px;
+    padding: 4px 7px; outline: none;
+  }
+  button {
+    cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+    white-space: nowrap; transition: background 0.1s, border-color 0.1s;
+  }
+  button:hover { background: var(--bg-3); border-color: #52525c; }
+  button:active { background: #3e3e46; }
+  button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); }
+  button.danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+  button:disabled { opacity: 0.4; cursor: default; }
+
+  select { padding: 3px 5px; cursor: pointer; }
+  input[type="text"], input[type="number"] {
+    background: var(--bg-0); font-family: var(--font-mono);
+  }
+  input[type="text"]:focus, input[type="number"]:focus { border-color: var(--accent); }
+
+  label.chk {
+    display: inline-flex; align-items: center; gap: 4px;
+    cursor: pointer; color: var(--text-dim); font-size: 11px; padding: 0 3px;
+  }
+  label.chk input { accent-color: var(--accent); cursor: pointer; }
+
+  /* Workspace */
+  #workspace {
+    display: flex; flex: 1; min-height: 0; position: relative;
+  }
+
+  /* Side Panels */
+  .panel {
+    width: 260px; background: var(--bg-1);
+    display: flex; flex-direction: column;
+    z-index: 15; overflow: hidden; flex-shrink: 0;
+  }
+  #left-panel { border-right: 1px solid var(--border); }
+  #right-panel { border-left: 1px solid var(--border); }
+  .panel.collapsed { display: none; }
+
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 8px; background: var(--bg-2);
+    border-bottom: 1px solid var(--border);
+    font-weight: 600; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.5px; color: var(--text-dim);
+  }
+  .panel-section {
+    padding: 8px; border-bottom: 1px solid var(--border);
+  }
+  .panel-scroll {
+    flex: 1; overflow-y: auto; padding: 4px;
+  }
+  .panel-scroll::-webkit-scrollbar { width: 6px; }
+  .panel-scroll::-webkit-scrollbar-thumb { background: var(--bg-3); border-radius: 2px; }
+
+  /* Scene Tree & Spawn */
+  .row { display: flex; gap: 4px; align-items: center; margin-bottom: 5px; }
+  .row:last-child { margin-bottom: 0; }
+  .row > input[type="text"] { flex: 1; min-width: 0; }
+
+  .list-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 6px; border-radius: 2px; cursor: pointer;
+    font-family: var(--font-mono); font-size: 11px;
+    border: 1px solid transparent;
+  }
+  .list-item:hover { background: var(--bg-2); }
+  .list-item.selected { background: rgba(59, 130, 246, 0.22); border-color: var(--accent); color: #fff; }
+  .list-item .badge {
+    font-size: 9px; padding: 1px 4px; border-radius: 2px;
+    background: var(--bg-3); color: var(--text-dim);
+  }
+  .list-item .badge.ok { color: #4ade80; }
+  .list-item .badge.miss { color: #f87171; }
+
+  /* Inspector */
+  .field-label {
+    font-size: 10px; color: var(--text-dim); text-transform: uppercase;
+    margin-bottom: 3px; margin-top: 6px; letter-spacing: 0.4px;
+  }
+  .field-label:first-child { margin-top: 0; }
+  .vec3 {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px;
+  }
+  .vec3-cell {
+    display: flex; align-items: center; background: var(--bg-0);
+    border: 1px solid var(--border); border-radius: 2px; overflow: hidden;
+  }
+  .vec3-cell span {
+    width: 16px; text-align: center; font-family: var(--font-mono);
+    font-size: 10px; font-weight: 700; padding: 3px 0;
+  }
+  .vec3-cell span.ax-x { color: #f87171; background: rgba(248,113,113,0.12); }
+  .vec3-cell span.ax-y { color: #4ade80; background: rgba(74,222,128,0.12); }
+  .vec3-cell span.ax-z { color: #60a5fa; background: rgba(96,165,250,0.12); }
+  .vec3-cell input {
+    border: none; width: 100%; padding: 3px 4px; background: transparent;
+    font-size: 11px; min-width: 0;
+  }
+
+  .kv {
+    display: flex; justify-content: space-between; font-size: 11px;
+    padding: 2px 0; color: var(--text-dim);
+  }
+  .kv b { color: var(--text); font-family: var(--font-mono); font-weight: 500; }
+
+  /* Viewport */
+  #viewport-wrap {
+    flex: 1; position: relative; min-width: 0; background: #141417;
+    overflow: hidden;
+  }
+  #viewport { width: 100%; height: 100%; display: block; touch-action: none; }
+
+  #drop-overlay {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(24, 24, 26, 0.85);
+    border: 2px dashed var(--accent); z-index: 30;
+    font-size: 16px; font-weight: 600; color: #fff;
+    pointer-events: none;
+  }
+  #drop-overlay.show { display: flex; }
+
+  #hud-info {
+    position: absolute; top: 8px; left: 8px;
+    background: rgba(24, 24, 26, 0.78); border: 1px solid var(--border);
+    padding: 5px 8px; border-radius: 2px; font-family: var(--font-mono);
+    font-size: 10px; color: var(--text-dim); pointer-events: none;
+    line-height: 1.5;
+  }
+  #hud-info b { color: var(--text); }
+
+  /* Status Bar */
+  #statusbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; height: 24px; padding: 0 8px;
+    background: var(--bg-1); border-top: 1px solid var(--border);
+    font-family: var(--font-mono); font-size: 11px; color: var(--text-dim);
+    z-index: 20;
+  }
+  #status-left { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; }
+  #status-msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+  #progress-wrap {
+    display: none; align-items: center; gap: 6px;
+  }
+  #progress-wrap.show { display: flex; }
+  #progress-bar-bg {
+    width: 120px; height: 6px; background: var(--bg-0);
+    border: 1px solid var(--border); border-radius: 2px; overflow: hidden;
+  }
+  #progress-bar { width: 0%; height: 100%; background: var(--accent); transition: width 0.1s; }
+
+  /* Mobile Adaptation */
+  @media (max-width: 820px) {
+    .panel {
+      position: absolute; top: 0; bottom: 0; width: 250px;
+      box-shadow: 0 0 20px rgba(0,0,0,0.6);
+    }
+    #left-panel { left: 0; }
+    #right-panel { right: 0; }
+    .hide-mobile { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- TOP TOOLBAR -->
+  <div id="topbar">
+    <div class="tb-group">
+      <div class="tb-brand">SBB2<span>EDIT</span></div>
+      <button id="btn-toggle-left" title="Панель объектов">Список</button>
+      <button id="btn-toggle-right" title="Инспектор">Инспектор</button>
+    </div>
+
+    <div class="tb-group">
+      <button id="btn-open-map" class="primary">Открыть карту</button>
+      <button id="btn-save-map">Сохранить .clm.msg.gz</button>
+      <button id="btn-demo-map" title="Загрузить тестовую карту для проверки моделей с GitHub">Демо</button>
+      <input type="file" id="file-map" accept=".gz,.msg,.clm,.json" hidden>
+    </div>
+
+    <div class="tb-group">
+      <button id="btn-mode-translate" class="active" title="Перемещение (W)">W</button>
+      <button id="btn-mode-rotate" title="Поворот (E)">E</button>
+      <button id="btn-mode-scale" title="Масштаб (R)">R</button>
+      <button id="btn-undo" title="Отменить (Ctrl+Z)">↶</button>
+      <button id="btn-redo" title="Повторить (Ctrl+Y)">↷</button>
+    </div>
+
+    <div class="tb-group">
+      <select id="sel-render" title="Режим отображения">
+        <option value="textured" selected>Текстуры</option>
+        <option value="clay">Серый</option>
+        <option value="box">Схематичный</option>
+      </select>
+      <select id="sel-scale" title="Множитель масштаба моделей">
+        <option value="1" selected>Масштаб x1</option>
+        <option value="0.1">Масштаб x0.1</option>
+        <option value="0.01">Масштаб x0.01</option>
+      </select>
+      <select id="sel-snap-grid" title="Привязка к сетке">
+        <option value="0">Сетка: Выкл</option>
+        <option value="0.25">Сетка: 0.25</option>
+        <option value="0.5">Сетка: 0.5</option>
+        <option value="1">Сетка: 1.0</option>
+      </select>
+      <select id="sel-snap-rot" title="Привязка угла">
+        <option value="0">Угол: Выкл</option>
+        <option value="15">Угол: 15°</option>
+        <option value="45">Угол: 45°</option>
+        <option value="90">Угол: 90°</option>
+      </select>
+    </div>
+
+    <div class="tb-group">
+      <label class="chk" title="Сохранять скачанные модели в памяти браузера">
+        <input type="checkbox" id="chk-cache" checked> Кэш браузера
+      </label>
+      <button id="btn-clear-cache" title="Удалить кэшированные модели">Очистить кэш</button>
+      <button id="btn-local-dir" class="hide-mobile" title="Загрузить локальную папку с .glb (запасной вариант)">Лок. папка</button>
+      <input type="file" id="file-dir" webkitdirectory directory multiple hidden>
+    </div>
+  </div>
+
+  <!-- WORKSPACE -->
+  <div id="workspace">
+    <!-- LEFT PANEL: OBJECTS & SPAWN -->
+    <div id="left-panel" class="panel">
+      <div class="panel-header">
+        <span>Объекты на карте</span>
+        <span id="obj-count">0</span>
+      </div>
+      <div class="panel-section">
+        <div class="row">
+          <input type="text" id="inp-spawn-id" placeholder="ID пропа (напр. Props15)">
+          <button id="btn-spawn" class="primary">+</button>
+        </div>
+        <div class="row">
+          <input type="text" id="inp-search" placeholder="Поиск по объектам...">
+        </div>
+      </div>
+      <div class="panel-scroll" id="scene-list"></div>
+    </div>
+
+    <!-- 3D VIEWPORT -->
+    <div id="viewport-wrap">
+      <canvas id="viewport"></canvas>
+      <div id="drop-overlay">Перетащите файл карты .clm.msg.gz сюда</div>
+      <div id="hud-info">
+        <div>ЛКМ: выбор / вращение &bull; ПКМ: панорама &bull; Колесо: зум</div>
+        <div><b>W/E/R</b>: трансформ &bull; <b>F</b>: фокус &bull; <b>Del</b>: удалить &bull; <b>Ctrl+D</b>: дублировать</div>
+      </div>
+    </div>
+
+    <!-- RIGHT PANEL: INSPECTOR & CLOUD SETTINGS -->
+    <div id="right-panel" class="panel">
+      <div class="panel-header">
+        <span>Инспектор</span>
+      </div>
+      <div class="panel-scroll">
+        <div id="inspector-empty" style="padding:12px 8px; color:var(--text-dim);">
+          Выберите объект на сцене или в списке слева.
+        </div>
+        <div id="inspector-body" style="display:none; padding:4px;">
+          <div class="field-label">Модель (itemName)</div>
+          <div class="row">
+            <input type="text" id="ins-name">
+            <button id="btn-apply-name" title="Применить новое имя модели">OK</button>
+          </div>
+
+          <div class="field-label">Позиция (Position)</div>
+          <div class="vec3">
+            <div class="vec3-cell"><span class="ax-x">X</span><input type="number" step="0.1" id="ins-px"></div>
+            <div class="vec3-cell"><span class="ax-y">Y</span><input type="number" step="0.1" id="ins-py"></div>
+            <div class="vec3-cell"><span class="ax-z">Z</span><input type="number" step="0.1" id="ins-pz"></div>
+          </div>
+
+          <div class="field-label">Поворот ° (Rotation)</div>
+          <div class="vec3">
+            <div class="vec3-cell"><span class="ax-x">X</span><input type="number" step="1" id="ins-rx"></div>
+            <div class="vec3-cell"><span class="ax-y">Y</span><input type="number" step="1" id="ins-ry"></div>
+            <div class="vec3-cell"><span class="ax-z">Z</span><input type="number" step="1" id="ins-rz"></div>
+          </div>
+
+          <div class="field-label">Масштаб (Scale)</div>
+          <div class="vec3">
+            <div class="vec3-cell"><span class="ax-x">X</span><input type="number" step="0.1" id="ins-sx"></div>
+            <div class="vec3-cell"><span class="ax-y">Y</span><input type="number" step="0.1" id="ins-sy"></div>
+            <div class="vec3-cell"><span class="ax-z">Z</span><input type="number" step="0.1" id="ins-sz"></div>
+          </div>
+
+          <div class="row" style="margin-top:8px;">
+            <button id="btn-reset-rot" style="flex:1;">Сброс поворота</button>
+            <button id="btn-focus" style="flex:1;">Фокус (F)</button>
+          </div>
+          <div class="row">
+            <button id="btn-dup" style="flex:1;">Дублировать</button>
+            <button id="btn-del" class="danger" style="flex:1;">Удалить</button>
+          </div>
+        </div>
+
+        <div class="panel-section" style="margin-top:12px; border-top:1px solid var(--border); border-bottom:none;">
+          <div class="field-label">Источник моделей (GitHub)</div>
+          <div class="row">
+            <input type="text" id="inp-base-url" style="font-size:10px;">
+          </div>
+          <div class="row">
+            <label class="chk" title="Отразить ось X (если карта Unity выглядит зеркально)">
+              <input type="checkbox" id="chk-flip-x"> Отразить X (Unity)
+            </label>
+          </div>
+          <div class="kv"><span>Уникальных ID:</span><b id="stat-unique">0</b></div>
+          <div class="kv"><span>Загружено GLB:</span><b id="stat-loaded">0</b></div>
+          <div class="kv"><span>Не найдено (404):</span><b id="stat-missing">0</b></div>
+          <div class="kv"><span>В кэше браузера:</span><b id="stat-cached">0</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STATUS BAR -->
+  <div id="statusbar">
+    <div id="status-left">
+      <div id="status-msg">Готов. Откройте карту .clm.msg.gz или нажмите «Демо».</div>
+    </div>
+    <div id="progress-wrap">
+      <span id="progress-text">0/0</span>
+      <div id="progress-bar-bg"><div id="progress-bar"></div></div>
+    </div>
+    <div id="status-right">Three.js &bull; Cache API</div>
+  </div>
+</div>
+
+<!-- Dependencies: Pako (gzip) & MessagePack -->
+<script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@msgpack/msgpack@2.8.0/dist.es5+umd/msgpack.min.js"></script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// ================= CONFIG =================
+const CACHE_NAME = 'sbb2-glb-cache-v1';
+const isGhPages = location.hostname.endsWith('github.io');
+const DEFAULT_BASE_URL = isGhPages
+  ? './sbb2_props_clean/'
+  : 'https://raw.githubusercontent.com/bitcoindenis/ssbmaps/main/sbb2_props_clean/';
+
+// ================= STATE =================
+const state = {
+  baseUrl: localStorage.getItem('sbb2_base_url') || DEFAULT_BASE_URL,
+  useCache: localStorage.getItem('sbb2_use_cache') !== 'false',
+  renderMode: 'textured',
+  modelScale: 1,
+  flipX: false,
+  mapFileName: 'map.clm.msg.gz',
+  rawMapData: null,        // Original decoded MessagePack object
+  rawArrayRef: null,       // Reference to the prop array inside rawMapData
+  propSchema: null,        // Detected key names for saving back
+  items: [],               // Array of { id, name, pos, rot, scale, rawObj, group, hasModel }
+  selectedId: null,
+  protoCache: new Map(),   // itemName -> THREE.Group (original GLB scene)
+  missingSet: new Set(),   // itemNames that returned 404
+  localFiles: new Map(),   // lowercase filename -> File (from local folder fallback)
+  undoStack: [],
+  redoStack: [],
+  nextUid: 1
+};
+
+// ================= DOM =================
+const $ = id => document.getElementById(id);
+const canvas = $('viewport');
+const statusMsg = $('status-msg');
+const progressWrap = $('progress-wrap');
+const progressBar = $('progress-bar');
+const progressText = $('progress-text');
+
+$('inp-base-url').value = state.baseUrl;
+$('chk-cache').checked = state.useCache;
+
+// Collapse panels by default on narrow mobile screens
+if (window.innerWidth <= 820) {
+  $('left-panel').classList.add('collapsed');
+  $('right-panel').classList.add('collapsed');
+}
+
+function setStatus(text) {
+  statusMsg.textContent = text;
+}
+function setProgress(done, total) {
+  if (total <= 0 || done >= total) {
+    progressWrap.classList.remove('show');
+  } else {
+    progressWrap.classList.add('show');
+    progressText.textContent = `${done}/${total}`;
+    progressBar.style.width = `${Math.round((done / total) * 100)}%`;
+  }
+}
+
+// ================= THREE.JS SETUP =================
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x16161a);
+
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 5000);
+camera.position.set(14, 12, 14);
+
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+orbit.dampingFactor = 0.08;
+orbit.maxDistance = 2000;
+
+const transform = new TransformControls(camera, renderer.domElement);
+transform.addEventListener('dragging-changed', e => {
+  orbit.enabled = !e.value;
+  if (!e.value && state.selectedId !== null) {
+    syncObjectFromMesh(getSelected());
+    pushUndo();
+    updateInspector();
+  }
+});
+transform.addEventListener('objectChange', () => {
+  if (state.selectedId !== null) {
+    syncObjectFromMesh(getSelected());
+    updateInspector();
+  }
+});
+scene.add(transform);
+
+// Lights
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x383848, 1.15);
+scene.add(hemiLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+dirLight.position.set(40, 80, 50);
+scene.add(dirLight);
+const fillLight = new THREE.DirectionalLight(0xaaccff, 0.45);
+fillLight.position.set(-40, 20, -40);
+scene.add(fillLight);
+
+// Grid & Axes
+const grid = new THREE.GridHelper(200, 200, 0x4a4a58, 0x26262e);
+scene.add(grid);
+const axes = new THREE.AxesHelper(3);
+axes.position.y = 0.02;
+scene.add(axes);
+
+const mapRoot = new THREE.Group();
+scene.add(mapRoot);
+
+const gltfLoader = new GLTFLoader();
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+
+const clayMaterial = new THREE.MeshStandardMaterial({
+  color: 0x9ca3af, roughness: 0.75, metalness: 0.05
+});
+const placeholderGeo = new THREE.BoxGeometry(1, 1, 1);
+const placeholderMat = new THREE.MeshStandardMaterial({
+  color: 0xd97706, wireframe: false, transparent: true, opacity: 0.75
+});
+const boxWireMat = new THREE.MeshBasicMaterial({
+  color: 0x60a5fa, wireframe: true
+});
+
+function resize() {
+  const wrap = $('viewport-wrap');
+  const w = wrap.clientWidth;
+  const h = wrap.clientHeight;
+  camera.aspect = w / Math.max(h, 1);
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+}
+window.addEventListener('resize', resize);
+resize();
+
+function animate() {
+  requestAnimationFrame(animate);
+  orbit.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+// ================= CACHE API & MODEL LOADER =================
+async function updateCacheStats() {
+  if (!('caches' in window)) {
+    $('stat-cached').textContent = 'н/д';
+    return;
+  }
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const keys = await cache.keys();
+    $('stat-cached').textContent = keys.length;
+  } catch {
+    $('stat-cached').textContent = 'ошибка';
+  }
+}
+updateCacheStats();
+
+function normalizeBaseUrl(url) {
+  url = (url || '').trim();
+  if (!url) return DEFAULT_BASE_URL;
+  return url.endsWith('/') ? url : url + '/';
+}
+
+async function fetchModelBuffer(itemName) {
+  // 1. Local folder fallback
+  const fileKey = `${itemName.toLowerCase()}.glb`;
+  if (state.localFiles.has(fileKey)) {
+    return await state.localFiles.get(fileKey).arrayBuffer();
+  }
+
+  // 2. Remote URL + Browser Cache API
+  const url = `${normalizeBaseUrl(state.baseUrl)}${encodeURIComponent(itemName)}.glb`;
+  if (state.useCache && 'caches' in window) {
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(url);
+      if (cached) {
+        return await cached.arrayBuffer();
+      }
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await cache.put(url, res.clone());
+      return await res.arrayBuffer();
+    } catch (err) {
+      // If cache fails (e.g. file:// origin blocks Cache API), fallback to direct fetch
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.arrayBuffer();
+    }
+  } else {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.arrayBuffer();
+  }
+}
+
+function parseGlbBuffer(buffer) {
+  return new Promise((resolve, reject) => {
+    gltfLoader.parse(buffer, '', gltf => resolve(gltf.scene), reject);
+  });
+}
+
+async function ensureModelLoaded(itemName) {
+  if (state.protoCache.has(itemName)) return state.protoCache.get(itemName);
+  if (state.missingSet.has(itemName)) return null;
+
+  try {
+    const buf = await fetchModelBuffer(itemName);
+    const proto = await parseGlbBuffer(buf);
+    state.protoCache.set(itemName, proto);
+    return proto;
+  } catch (e) {
+    state.missingSet.add(itemName);
+    return null;
+  }
+}
+
+async function loadModelsForCurrentMap() {
+  const uniqueNames = [...new Set(state.items.map(it => it.name).filter(Boolean))];
+  $('stat-unique').textContent = uniqueNames.length;
+  if (uniqueNames.length === 0) return;
+
+  let done = 0;
+  let loadedCount = 0;
+  let missCount = 0;
+  setProgress(0, uniqueNames.length);
+  setStatus(`Загрузка моделей для карты (0 / ${uniqueNames.length})...`);
+
+  // Concurrency pool (6 parallel requests — fast on mobile & desktop)
+  const queue = [...uniqueNames];
+  const workers = Array.from({ length: Math.min(6, queue.length) }, async () => {
+    while (queue.length > 0) {
+      const name = queue.shift();
+      const proto = await ensureModelLoaded(name);
+      if (proto) loadedCount++; else missCount++;
+      done++;
+      setProgress(done, uniqueNames.length);
+      setStatus(`Загрузка моделей: ${done} / ${uniqueNames.length} (${name})`);
+
+      // Immediately attach mesh to all items with this name
+      for (const item of state.items) {
+        if (item.name === name) rebuildItemVisual(item);
+      }
+    }
+  });
+
+  await Promise.all(workers);
+  setProgress(0, 0);
+  $('stat-loaded').textContent = loadedCount;
+  $('stat-missing').textContent = missCount;
+  updateCacheStats();
+  renderSceneList();
+  setStatus(`Готово! Карта: ${state.items.length} объ., моделей: ${loadedCount} ок / ${missCount} не найдено.`);
+}
+
+// ================= VISUAL BUILDING =================
+function applyRenderModeToGroup(group, isPlaceholder) {
+  group.traverse(obj => {
+    if (!obj.isMesh) return;
+    if (isPlaceholder) {
+      obj.material = state.renderMode === 'box' ? boxWireMat : placeholderMat;
+      return;
+    }
+    if (!obj.userData.origMat) obj.userData.origMat = obj.material;
+    if (state.renderMode === 'textured') {
+      obj.material = obj.userData.origMat;
+    } else if (state.renderMode === 'clay') {
+      obj.material = clayMaterial;
+    } else {
+      obj.material = boxWireMat;
+    }
+  });
+}
+
+function rebuildItemVisual(item) {
+  while (item.group.children.length > 0) {
+    item.group.remove(item.group.children[0]);
+  }
+  const proto = state.protoCache.get(item.name);
+  if (proto && state.renderMode !== 'box') {
+    const clone = proto.clone(true);
+    clone.scale.setScalar(state.modelScale);
+    clone.traverse(ch => {
+      if (ch.isMesh) ch.userData.itemId = item.id;
+    });
+    item.group.add(clone);
+    item.hasModel = true;
+    applyRenderModeToGroup(clone, false);
+  } else {
+    const box = new THREE.Mesh(placeholderGeo, state.renderMode === 'box' ? boxWireMat : placeholderMat);
+    box.userData.itemId = item.id;
+    item.group.add(box);
+    item.hasModel = !!proto;
+  }
+}
+
+function rebuildAllVisuals() {
+  for (const item of state.items) {
+    rebuildItemVisual(item);
+    applyItemTransformToMesh(item);
+  }
+}
+
+function applyItemTransformToMesh(item) {
+  const fx = state.flipX ? -1 : 1;
+  item.group.position.set(item.pos[0] * fx, item.pos[1], item.pos[2]);
+  item.group.rotation.set(
+    THREE.MathUtils.degToRad(item.rot[0]),
+    THREE.MathUtils.degToRad(item.rot[1]),
+    THREE.MathUtils.degToRad(item.rot[2]),
+    'YXZ'
+  );
+  item.group.scale.set(item.scale[0], item.scale[1], item.scale[2]);
+}
+
+function syncObjectFromMesh(item) {
+  if (!item) return;
+  const fx = state.flipX ? -1 : 1;
+  item.pos = [
+    +(item.group.position.x * fx).toFixed(4),
+    +item.group.position.y.toFixed(4),
+    +item.group.position.z.toFixed(4)
+  ];
+  const e = new THREE.Euler().setFromQuaternion(item.group.quaternion, 'YXZ');
+  item.rot = [
+    +THREE.MathUtils.radToDeg(e.x).toFixed(2),
+    +THREE.MathUtils.radToDeg(e.y).toFixed(2),
+    +THREE.MathUtils.radToDeg(e.z).toFixed(2)
+  ];
+  item.scale = [
+    +item.group.scale.x.toFixed(4),
+    +item.group.scale.y.toFixed(4),
+    +item.group.scale.z.toFixed(4)
+  ];
+}
+
+// ================= MAP PARSING & SAVING (.clm.msg.gz) =================
+function extractVec3(val, fallback) {
+  if (Array.isArray(val) && val.length >= 3) return [Number(val[0]) || 0, Number(val[1]) || 0, Number(val[2]) || 0];
+  if (val && typeof val === 'object') {
+    if ('x' in val || 'y' in val || 'z' in val) return [Number(val.x) || 0, Number(val.y) || 0, Number(val.z) || 0];
+    if ('X' in val || 'Y' in val || 'Z' in val) return [Number(val.X) || 0, Number(val.Y) || 0, Number(val.Z) || 0];
+  }
+  return [...fallback];
+}
+
+function extractRotDeg(val) {
+  // Supports Euler [x,y,z] or Quaternion [x,y,z,w] or {x,y,z,w}
+  if (Array.isArray(val) && val.length === 4) {
+    const q = new THREE.Quaternion(val[0], val[1], val[2], val[3]);
+    const e = new THREE.Euler().setFromQuaternion(q, 'YXZ');
+    return [THREE.MathUtils.radToDeg(e.x), THREE.MathUtils.radToDeg(e.y), THREE.MathUtils.radToDeg(e.z)];
+  }
+  if (val && typeof val === 'object' && ('w' in val || 'W' in val)) {
+    const q = new THREE.Quaternion(val.x ?? val.X ?? 0, val.y ?? val.Y ?? 0, val.z ?? val.Z ?? 0, val.w ?? val.W ?? 1);
+    const e = new THREE.Euler().setFromQuaternion(q, 'YXZ');
+    return [THREE.MathUtils.radToDeg(e.x), THREE.MathUtils.radToDeg(e.y), THREE.MathUtils.radToDeg(e.z)];
+  }
+  return extractVec3(val, [0, 0, 0]);
+}
+
+function findPropArray(obj, depth = 0) {
+  if (depth > 5 || !obj) return null;
+  if (Array.isArray(obj)) {
+    if (obj.length > 0 && typeof obj[0] === 'object' && obj[0] !== null) {
+      const k = Object.keys(obj[0]);
+      if (k.some(x => /itemname|prefab|prop|model|name/i.test(x))) return obj;
+    }
+    return null;
+  }
+  if (typeof obj === 'object') {
+    for (const key of Object.keys(obj)) {
+      const found = findPropArray(obj[key], depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function detectKeys(sample) {
+  const keys = Object.keys(sample || {});
+  const findKey = regex => keys.find(k => regex.test(k));
+  const nameKey = findKey(/^(itemName|prefabName|propName|modelName|name|id)$/i) || 'itemName';
+  const posKey = findKey(/^(pos|position|localPosition|p)$/i) || 'pos';
+  const rotKey = findKey(/^(rot|rotation|eulerAngles|r)$/i) || 'rot';
+  const scaleKey = findKey(/^(scale|localScale|s)$/i) || 'scale';
+  const isQuat = sample && sample[rotKey] && (
+    (Array.isArray(sample[rotKey]) && sample[rotKey].length === 4) ||
+    (typeof sample[rotKey] === 'object' && ('w' in sample[rotKey] || 'W' in sample[rotKey]))
+  );
+  const posIsObj = sample && sample[posKey] && !Array.isArray(sample[posKey]);
+  return { nameKey, posKey, rotKey, scaleKey, isQuat, posIsObj };
+}
+
+function clearSceneItems() {
+  transform.detach();
+  state.selectedId = null;
+  for (const it of state.items) mapRoot.remove(it.group);
+  state.items = [];
+  state.undoStack = [];
+  state.redoStack = [];
+}
+
+function createItem(name, pos, rot, scale, rawObj = null) {
+  const id = state.nextUid++;
+  const group = new THREE.Group();
+  const item = { id, name, pos: [...pos], rot: [...rot], scale: [...scale], rawObj, group, hasModel: false };
+  rebuildItemVisual(item);
+  applyItemTransformToMesh(item);
+  mapRoot.add(group);
+  state.items.push(item);
+  return item;
+}
+
+async function loadMapFromDecoded(decoded, fileName) {
+  clearSceneItems();
+  state.mapFileName = fileName;
+  state.rawMapData = decoded;
+
+  let arr = findPropArray(decoded);
+  if (!arr) {
+    // Fallback if empty or custom format
+    arr = [];
+    if (decoded && typeof decoded === 'object' && !Array.isArray(decoded)) {
+      decoded.objects = arr;
+    }
+  }
+  state.rawArrayRef = arr;
+  state.propSchema = detectKeys(arr[0]);
+
+  const { nameKey, posKey, rotKey, scaleKey } = state.propSchema;
+  for (const raw of arr) {
+    if (!raw || typeof raw !== 'object') continue;
+    const name = String(raw[nameKey] ?? 'Props1').replace(/\.glb$/i, '');
+    const pos = extractVec3(raw[posKey], [0, 0, 0]);
+    const rot = extractRotDeg(raw[rotKey]);
+    const scale = extractVec3(raw[scaleKey], [1, 1, 1]);
+    createItem(name, pos, rot, scale, raw);
+  }
+
+  pushUndo();
+  renderSceneList();
+  updateInspector();
+  fitCameraToScene();
+  await loadModelsForCurrentMap();
+}
+
+function writeBackToRawData() {
+  if (!state.rawMapData || !state.rawArrayRef) {
+    state.rawMapData = { objects: [] };
+    state.rawArrayRef = state.rawMapData.objects;
+    state.propSchema = { nameKey: 'itemName', posKey: 'pos', rotKey: 'rot', scaleKey: 'scale', isQuat: false, posIsObj: true };
+  }
+  const { nameKey, posKey, rotKey, scaleKey, isQuat, posIsObj } = state.propSchema;
+  const packVec3 = v => posIsObj ? { x: v[0], y: v[1], z: v[2] } : [v[0], v[1], v[2]];
+
+  const newArr = state.items.map(it => {
+    const base = it.rawObj ? { ...it.rawObj } : {};
+    base[nameKey] = it.name;
+    base[posKey] = packVec3(it.pos);
+    if (isQuat) {
+      const e = new THREE.Euler(
+        THREE.MathUtils.degToRad(it.rot[0]),
+        THREE.MathUtils.degToRad(it.rot[1]),
+        THREE.MathUtils.degToRad(it.rot[2]),
+        'YXZ'
+      );
+      const q = new THREE.Quaternion().setFromEuler(e);
+      base[rotKey] = posIsObj ? { x: q.x, y: q.y, z: q.z, w: q.w } : [q.x, q.y, q.z, q.w];
+    } else {
+      base[rotKey] = packVec3(it.rot);
+    }
+    base[scaleKey] = packVec3(it.scale);
+    return base;
+  });
+
+  state.rawArrayRef.length = 0;
+  for (const x of newArr) state.rawArrayRef.push(x);
+  return state.rawMapData;
+}
+
+async function handleMapFile(file) {
+  try {
+    setStatus(`Чтение файла ${file.name}...`);
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let decoded;
+
+    if (file.name.toLowerCase().endsWith('.json')) {
+      decoded = JSON.parse(new TextDecoder().decode(buf));
+    } else {
+      // Check Gzip magic header (1f 8b)
+      const isGzip = buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b;
+      const rawBytes = isGzip ? window.pako.ungzip(buf) : buf;
+      decoded = window.MessagePack.decode(rawBytes);
+    }
+    await loadMapFromDecoded(decoded, file.name);
+  } catch (err) {
+    console.error(err);
+    setStatus(`Ошибка чтения карты: ${err.message}`);
+  }
+}
+
+function saveMapFile() {
+  try {
+    const data = writeBackToRawData();
+    const packed = window.MessagePack.encode(data);
+    const gzipped = window.pako.gzip(packed);
+    const blob = new Blob([gzipped], { type: 'application/gzip' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = state.mapFileName.endsWith('.gz') ? state.mapFileName : `${state.mapFileName}.clm.msg.gz`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    setStatus(`Сохранено: ${a.download} (${(gzipped.length / 1024).toFixed(1)} КБ)`);
+  } catch (err) {
+    console.error(err);
+    setStatus(`Ошибка сохранения: ${err.message}`);
+  }
+}
+
+// ================= SELECTION, UNDO/REDO & UI =================
+function getSelected() {
+  return state.items.find(it => it.id === state.selectedId) || null;
+}
+
+function selectItem(id) {
+  state.selectedId = id;
+  const item = getSelected();
+  if (item) {
+    transform.attach(item.group);
+  } else {
+    transform.detach();
+  }
+  renderSceneList();
+  updateInspector();
+}
+
+function snapshotState() {
+  return state.items.map(it => ({
+    id: it.id, name: it.name,
+    pos: [...it.pos], rot: [...it.rot], scale: [...it.scale],
+    rawObj: it.rawObj
+  }));
+}
+
+function pushUndo() {
+  state.undoStack.push(snapshotState());
+  if (state.undoStack.length > 50) state.undoStack.shift();
+  state.redoStack.length = 0;
+}
+
+function restoreSnapshot(snap) {
+  transform.detach();
+  for (const it of state.items) mapRoot.remove(it.group);
+  state.items = [];
+  for (const s of snap) {
+    const group = new THREE.Group();
+    const item = { id: s.id, name: s.name, pos: [...s.pos], rot: [...s.rot], scale: [...s.scale], rawObj: s.rawObj, group, hasModel: false };
+    rebuildItemVisual(item);
+    applyItemTransformToMesh(item);
+    mapRoot.add(group);
+    state.items.push(item);
+  }
+  const sel = getSelected();
+  if (sel) transform.attach(sel.group); else state.selectedId = null;
+  renderSceneList();
+  updateInspector();
+}
+
+function undo() {
+  if (state.undoStack.length <= 1) return;
+  const current = state.undoStack.pop();
+  state.redoStack.push(current);
+  restoreSnapshot(state.undoStack[state.undoStack.length - 1]);
+  setStatus('Отменено (Undo)');
+}
+
+function redo() {
+  if (state.redoStack.length === 0) return;
+  const next = state.redoStack.pop();
+  state.undoStack.push(next);
+  restoreSnapshot(next);
+  setStatus('Повторено (Redo)');
+}
+
+function renderSceneList() {
+  const list = $('scene-list');
+  const q = $('inp-search').value.trim().toLowerCase();
+  $('obj-count').textContent = state.items.length;
+
+  const filtered = q
+    ? state.items.filter(it => it.name.toLowerCase().includes(q) || String(it.id).includes(q))
+    : state.items;
+
+  // Render max 300 rows to keep UI snappy
+  const slice = filtered.slice(0, 300);
+  list.innerHTML = '';
+  for (const it of slice) {
+    const div = document.createElement('div');
+    div.className = 'list-item' + (it.id === state.selectedId ? ' selected' : '');
+    const badgeClass = state.protoCache.has(it.name) ? 'ok' : (state.missingSet.has(it.name) ? 'miss' : '');
+    const badgeTxt = state.protoCache.has(it.name) ? 'GLB' : (state.missingSet.has(it.name) ? '404' : '...');
+    div.innerHTML = `<span>#${it.id} ${it.name}</span><span class="badge ${badgeClass}">${badgeTxt}</span>`;
+    div.onclick = () => selectItem(it.id);
+    list.appendChild(div);
+  }
+  if (filtered.length > 300) {
+    const more = document.createElement('div');
+    more.style.cssText = 'padding:6px; color:var(--text-dim); text-align:center;';
+    more.textContent = `Показано 300 из ${filtered.length} (используйте поиск)`;
+    list.appendChild(more);
+  }
+}
+
+function updateInspector() {
+  const it = getSelected();
+  if (!it) {
+    $('inspector-empty').style.display = 'block';
+    $('inspector-body').style.display = 'none';
+    return;
+  }
+  $('inspector-empty').style.display = 'none';
+  $('inspector-body').style.display = 'block';
+  $('ins-name').value = it.name;
+  $('ins-px').value = it.pos[0]; $('ins-py').value = it.pos[1]; $('ins-pz').value = it.pos[2];
+  $('ins-rx').value = it.rot[0]; $('ins-ry').value = it.rot[1]; $('ins-rz').value = it.rot[2];
+  $('ins-sx').value = it.scale[0]; $('ins-sy').value = it.scale[1]; $('ins-sz').value = it.scale[2];
+}
+
+function fitCameraToScene() {
+  if (state.items.length === 0) return;
+  const box = new THREE.Box3();
+  for (const it of state.items) box.expandByPoint(it.group.position);
+  const center = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  box.getCenter(center);
+  box.getSize(size);
+  const dist = Math.max(size.length() * 0.9, 12);
+  orbit.target.copy(center);
+  camera.position.copy(center).add(new THREE.Vector3(dist * 0.6, dist * 0.5, dist * 0.6));
+  orbit.update();
+}
+
+function focusSelected() {
+  const it = getSelected();
+  if (!it) return;
+  orbit.target.copy(it.group.position);
+  camera.position.copy(it.group.position).add(new THREE.Vector3(6, 5, 6));
+  orbit.update();
+}
+
+function duplicateSelected() {
+  const it = getSelected();
+  if (!it) return;
+  const copy = createItem(
+    it.name,
+    [it.pos[0] + 1, it.pos[1], it.pos[2]],
+    it.rot,
+    it.scale,
+    it.rawObj ? { ...it.rawObj } : null
+  );
+  pushUndo();
+  selectItem(copy.id);
+  setStatus(`Дублирован ${copy.name}`);
+}
+
+function deleteSelected() {
+  const it = getSelected();
+  if (!it) return;
+  transform.detach();
+  mapRoot.remove(it.group);
+  state.items = state.items.filter(x => x.id !== it.id);
+  state.selectedId = null;
+  pushUndo();
+  renderSceneList();
+  updateInspector();
+  setStatus(`Удалён #${it.id} ${it.name}`);
+}
+
+// ================= RAYCAST PICKING =================
+let pointerDownPos = { x: 0, y: 0 };
+canvas.addEventListener('pointerdown', e => {
+  pointerDownPos = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('pointerup', e => {
+  if (e.button !== 0) return;
+  const dx = e.clientX - pointerDownPos.x;
+  const dy = e.clientY - pointerDownPos.y;
+  if (Math.hypot(dx, dy) > 5) return; // Was dragging camera
+
+  const rect = canvas.getBoundingClientRect();
+  pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(mapRoot.children, true);
+  if (hits.length > 0) {
+    let obj = hits[0].object;
+    while (obj && obj.userData.itemId === undefined) obj = obj.parent;
+    if (obj && obj.userData.itemId !== undefined) {
+      selectItem(obj.userData.itemId);
+      return;
+    }
+  }
+  selectItem(null);
+});
+
+// ================= EVENTS =================
+$('btn-toggle-left').onclick = () => { $('left-panel').classList.toggle('collapsed'); resize(); };
+$('btn-toggle-right').onclick = () => { $('right-panel').classList.toggle('collapsed'); resize(); };
+
+$('btn-open-map').onclick = () => $('file-map').click();
+$('file-map').onchange = e => {
+  if (e.target.files[0]) handleMapFile(e.target.files[0]);
+  e.target.value = '';
+};
+$('btn-save-map').onclick = saveMapFile;
+
+$('btn-demo-map').onclick = async () => {
+  const demo = {
+    mapName: 'demo_sbb2',
+    objects: [
+      { itemName: 'Props15', pos: { x: 0, y: 0, z: 0 }, rot: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+      { itemName: 'Props10', pos: { x: 3, y: 0, z: 0 }, rot: { x: 0, y: 45, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+      { itemName: 'Props1',  pos: { x: -3, y: 0, z: 2 }, rot: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+      { itemName: 'Props100', pos: { x: 0, y: 0, z: -3 }, rot: { x: 0, y: 90, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
+    ]
+  };
+  await loadMapFromDecoded(demo, 'demo_sbb2.clm.msg.gz');
+};
+
+function setTransformMode(mode) {
+  transform.setMode(mode);
+  $('btn-mode-translate').classList.toggle('active', mode === 'translate');
+  $('btn-mode-rotate').classList.toggle('active', mode === 'rotate');
+  $('btn-mode-scale').classList.toggle('active', mode === 'scale');
+}
+$('btn-mode-translate').onclick = () => setTransformMode('translate');
+$('btn-mode-rotate').onclick = () => setTransformMode('rotate');
+$('btn-mode-scale').onclick = () => setTransformMode('scale');
+$('btn-undo').onclick = undo;
+$('btn-redo').onclick = redo;
+
+$('sel-render').onchange = e => { state.renderMode = e.target.value; rebuildAllVisuals(); };
+$('sel-scale').onchange = e => { state.modelScale = Number(e.target.value); rebuildAllVisuals(); };
+$('sel-snap-grid').onchange = e => { const v = Number(e.target.value); transform.setTranslationSnap(v || null); };
+$('sel-snap-rot').onchange = e => { const v = Number(e.target.value); transform.setRotationSnap(v ? THREE.MathUtils.degToRad(v) : null); };
+
+$('chk-cache').onchange = e => {
+  state.useCache = e.target.checked;
+  localStorage.setItem('sbb2_use_cache', String(state.useCache));
+};
+$('btn-clear-cache').onclick = async () => {
+  if ('caches' in window) await caches.delete(CACHE_NAME);
+  state.protoCache.clear();
+  state.missingSet.clear();
+  updateCacheStats();
+  setStatus('Кэш браузера очищен.');
+};
+
+$('btn-local-dir').onclick = () => $('file-dir').click();
+$('file-dir').onchange = async e => {
+  let count = 0;
+  for (const f of e.target.files) {
+    if (f.name.toLowerCase().endsWith('.glb')) {
+      state.localFiles.set(f.name.toLowerCase(), f);
+      count++;
+    }
+  }
+  state.missingSet.clear();
+  setStatus(`Проиндексировано локальных GLB: ${count}`);
+  if (state.items.length > 0) await loadModelsForCurrentMap();
+};
+
+$('inp-base-url').onchange = e => {
+  state.baseUrl = normalizeBaseUrl(e.target.value);
+  localStorage.setItem('sbb2_base_url', state.baseUrl);
+  state.missingSet.clear();
+  setStatus(`Источник обновлён: ${state.baseUrl}`);
+};
+
+$('chk-flip-x').onchange = e => {
+  state.flipX = e.target.checked;
+  for (const it of state.items) applyItemTransformToMesh(it);
+};
+
+$('inp-search').oninput = renderSceneList;
+
+$('btn-spawn').onclick = async () => {
+  const name = $('inp-spawn-id').value.trim().replace(/\.glb$/i, '');
+  if (!name) return;
+  const t = orbit.target;
+  const item = createItem(name, [+t.x.toFixed(2), +t.y.toFixed(2), +t.z.toFixed(2)], [0, 0, 0], [1, 1, 1]);
+  pushUndo();
+  selectItem(item.id);
+  setStatus(`Загрузка ${name}.glb...`);
+  await ensureModelLoaded(name);
+  rebuildItemVisual(item);
+  renderSceneList();
+  updateCacheStats();
+  setStatus(item.hasModel ? `Добавлен ${name}` : `Добавлен ${name} (модель не найдена на сервере)`);
+};
+
+// Inspector inputs
+['px','py','pz','rx','ry','rz','sx','sy','sz'].forEach(k => {
+  $(`ins-${k}`).onchange = () => {
+    const it = getSelected();
+    if (!it) return;
+    it.pos = [+$('ins-px').value || 0, +$('ins-py').value || 0, +$('ins-pz').value || 0];
+    it.rot = [+$('ins-rx').value || 0, +$('ins-ry').value || 0, +$('ins-rz').value || 0];
+    it.scale = [+$('ins-sx').value || 1, +$('ins-sy').value || 1, +$('ins-sz').value || 1];
+    applyItemTransformToMesh(it);
+    pushUndo();
+  };
+});
+
+$('btn-apply-name').onclick = async () => {
+  const it = getSelected();
+  if (!it) return;
+  const newName = $('ins-name').value.trim().replace(/\.glb$/i, '');
+  if (!newName) return;
+  it.name = newName;
+  await ensureModelLoaded(newName);
+  rebuildItemVisual(it);
+  pushUndo();
+  renderSceneList();
+  updateCacheStats();
+};
+
+$('btn-reset-rot').onclick = () => {
+  const it = getSelected();
+  if (!it) return;
+  it.rot = [0, 0, 0];
+  applyItemTransformToMesh(it);
+  pushUndo();
+  updateInspector();
+};
+$('btn-focus').onclick = focusSelected;
+$('btn-dup').onclick = duplicateSelected;
+$('btn-del').onclick = deleteSelected;
+
+// Drag & Drop
+const dropOverlay = $('drop-overlay');
+window.addEventListener('dragover', e => { e.preventDefault(); dropOverlay.classList.add('show'); });
+window.addEventListener('dragleave', e => { if (e.relatedTarget === null) dropOverlay.classList.remove('show'); });
+window.addEventListener('drop', e => {
+  e.preventDefault();
+  dropOverlay.classList.remove('show');
+  if (e.dataTransfer.files[0]) handleMapFile(e.dataTransfer.files[0]);
+});
+
+// Hotkeys
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  const k = e.key.toLowerCase();
+  if (e.ctrlKey && k === 'z') { e.preventDefault(); undo(); }
+  else if (e.ctrlKey && (k === 'y' || (e.shiftKey && k === 'z'))) { e.preventDefault(); redo(); }
+  else if (e.ctrlKey && k === 'd') { e.preventDefault(); duplicateSelected(); }
+  else if (k === 'w') setTransformMode('translate');
+  else if (k === 'e') setTransformMode('rotate');
+  else if (k === 'r') setTransformMode('scale');
+  else if (k === 'f') focusSelected();
+  else if (k === 'delete' || k === 'backspace') deleteSelected();
+});
+</script>
+</body>
+</html>
